@@ -44,8 +44,10 @@ extern "C" {
     /* Building static library. */
 #   define UV_EXTERN /* nothing */
 # endif
-#elif defined(__GNUC__)
+#elif __GNUC__ >= 4
 # define UV_EXTERN __attribute__((visibility("default")))
+#elif defined(__SUNPRO_C) && (__SUNPRO_C >= 0x550) /* Sun Studio >= 8 */
+# define UV_EXTERN __global
 #else
 # define UV_EXTERN /* nothing */
 #endif
@@ -1209,7 +1211,7 @@ struct uv_cpu_times_s {
 };
 
 struct uv_cpu_info_s {
-  const char* model;
+  char* model;
   int speed;
   struct uv_cpu_times_s cpu_times;
 };

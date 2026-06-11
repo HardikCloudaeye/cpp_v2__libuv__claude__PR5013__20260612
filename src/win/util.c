@@ -376,12 +376,17 @@ done:
 
 
 static int uv__get_process_title(void) {
-  WCHAR title_w[MAX_PATH];
+  WCHAR title_w[MAX_TITLE_LENGTH];
   DWORD wlen;
+  DWORD err;
 
-  wlen = GetModuleFileNameW(NULL, title_w, MAX_PATH);
-  if (wlen == 0)
-    return uv_translate_sys_error(GetLastError());
+  SetLastError(ERROR_SUCCESS);
+  wlen = GetConsoleTitleW(title_w, sizeof(title_w) / sizeof(WCHAR));
+  if (wlen == 0) {
+    err = GetLastError();
+    if (err != 0)
+      return uv_translate_sys_error(err);
+  }
 
   return uv__convert_utf16_to_utf8(title_w, wlen, &process_title);
 }
@@ -508,8 +513,8 @@ int uv_uptime(double* uptime) {
 unsigned int uv_available_parallelism(void) {
   DWORD_PTR procmask;
   DWORD_PTR sysmask;
-  int count;
-  unsigned int i;
+  unsigned count;
+  unsigned i;
 
   /* TODO(bnoordhuis) Use GetLogicalProcessorInformationEx() to support systems
    * with > 64 CPUs? See https://github.com/libuv/libuv/pull/3458
@@ -627,7 +632,7 @@ int uv_cpu_info(uv_cpu_info_t** cpu_infos_ptr, int* cpu_count_ptr) {
 
     uv__convert_utf16_to_utf8(cpu_brand,
                               cpu_brand_size / sizeof(WCHAR),
-                              (char**) &(cpu_info->model));
+                              &(cpu_info->model));
   }
 
   uv__free(sppi);
@@ -639,8 +644,12 @@ int uv_cpu_info(uv_cpu_info_t** cpu_infos_ptr, int* cpu_count_ptr) {
 
  error:
   if (cpu_infos != NULL) {
-    uv_free_cpu_info(cpu_infos, cpu_count);
+    /* This is safe because the cpu_infos array is zeroed on allocation. */
+    for (i = 0; i < cpu_count; i++)
+      uv__free(cpu_infos[i].model);
   }
+
+  uv__free(cpu_infos);
   uv__free(sppi);
 
   return uv_translate_sys_error(err);
